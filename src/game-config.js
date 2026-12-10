@@ -230,32 +230,31 @@ export const PLAY_VERIFY_URL = '';              // the purchase verifier (functi
 export const PLAY_REFUNDS_URL = '';             // the refund check (functions/verify-purchase, entry point voided); '' turns it off (src/game/refunds.js)
 export const REFUND_CHECK_HOURS = 12;          // ask about refunds at most this often
 export const SHOP_TEST_PURCHASES = true;      // true: BUY grants at once, nothing is charged. Set false only when a real store is wired in
-// Prices follow what successful mobile games sell (Hill Climb Racing 1 and 2, CSR 2, Asphalt Legends, Clash Royale, read from
-// their App Store listings on 2026-11-24): the standard price points $0.99 / 1.99 / 2.99 / 4.99 / 9.99 / 19.99 / 49.99, coin
-// value per dollar that clearly grows with the pack (Hill Climb Racing goes from 75k to 200k coins a dollar), and cheap
-// one-time starter packs that are the best value in the shop.
-export const SHOP_COIN_PACKS = [               // [coins, price, tag]: 25k coins a dollar at the bottom, 60k at the top
-  [25000, 0.99, ''],
-  [60000, 1.99, ''],
-  [175000, 4.99, 'Popular'],
-  [400000, 9.99, ''],
-  [1000000, 19.99, ''],
-  [3000000, 49.99, 'Best value'],
+// Prices run on one linear ladder from $1.99 up to $10.00 (user, 2026-12-10): every pack is still cheaper per coin than the
+// one before it, and $10.00 is the most anything in the shop costs. Coin amounts are unchanged, so the cheaper prices give
+// more coins per dollar.
+export const SHOP_COIN_PACKS = [               // [coins, price, tag]: about 12.6k coins a dollar at the bottom, 300k at the top
+  [25000, 1.99, ''],
+  [60000, 3.59, ''],
+  [175000, 5.19, 'Popular'],
+  [400000, 6.80, ''],
+  [1000000, 8.40, ''],
+  [3000000, 10.00, 'Best value'],
 ];
-export const SHOP_RANK_PACKS = [               // [ranks gained, price, tag]: moved to market price points on 2026-11-24 (was $10-40;
-  [2, 4.99, ''],                            // the games above top out near $20), cheaper per rank in the bigger packs. Only these
-  [4, 9.99, ''],                            // packs give ranks; a pack that would pass the top rank cannot be bought
-  [5, 11.99, 'Popular'],                    // (at rank 34, +8 is greyed out)
-  [8, 19.99, 'Best value'],
+export const SHOP_RANK_PACKS = [               // [ranks gained, price, tag]: $1.99 to $10.00, the bigger packs the dearest.
+  [2, 1.99, ''],                            // Only these packs give ranks; a pack that would pass the top rank cannot be bought
+  [4, 4.66, ''],                            // (at rank 34, +8 is greyed out)
+  [5, 7.33, 'Popular'],
+  [8, 10.00, 'Best value'],
 ];
-export const SHOP_CLASS_PACK_PRICE = 12.99;    // every truck of one class
-export const SHOP_NEXT_FIVE_PRICE = 4.99;      // the next truck you do not own in every class (five trucks)
-export const SHOP_TOP_FIVE_PRICE = 9.99;       // the strongest truck of every class
-export const SHOP_ROOKIE_PACK = [50000, 0.99];            // [coins, price]: once only, the coins and a Scout from the middle ranks
+export const SHOP_CLASS_PACK_PRICE = 5.19;     // every truck of one class
+export const SHOP_NEXT_FIVE_PRICE = 3.59;      // the next truck you do not own in every class (five trucks)
+export const SHOP_TOP_FIVE_PRICE = 6.80;       // the strongest truck of every class
+export const SHOP_ROOKIE_PACK = [50000, 1.99];            // [coins, price]: once only, the coins and a Scout from the middle ranks
 export const SHOP_ROOKIE_TRUCK_RANK = 20;      // the Rookie pack's Scout opens at about this rank (user, 2026-11-24: not one unlocked almost at once)
-export const SHOP_STARTER_BUNDLE = [300000, 2.99];        // [coins, price]: once only, about 100k coins a dollar (no ranks: only rank packs give those)
-export const SHOP_MAPS_PACK_PRICE = 4.99;                 // every map not owned yet (each is 100K coins otherwise)
-export const SHOP_EVERYTHING = [1000000, 49.99];          // [coins, price]: every truck, every map and the coins (no ranks)
+export const SHOP_STARTER_BUNDLE = [300000, 1.99];        // [coins, price]: once only (no ranks: only rank packs give those)
+export const SHOP_MAPS_PACK_PRICE = 3.59;                 // every map not owned yet (each is 100K coins otherwise)
+export const SHOP_EVERYTHING = [1000000, 10.00];          // [coins, price]: every truck, every map and the coins (no ranks)
 
 // ---------- maps (user, 2026-11-22): two are free, the rest are bought once with coins in the garage's Seasons page ----------
 export const FREE_SEASONS = ['swamp-summer', 'spring-thaw'];   // Blackwater Swamp (the default map) and Meltwater Pass (the first card)
@@ -271,10 +270,6 @@ export const AIR_MIN_KMH = 45;
 export const AIR_MIN_HEIGHT_M = 0.8;
 export const COINS_PER_AIR_S = 15;            // and pays this a second in the air
 export const CRUSH_STREAK_S = 2.5;            // things crushed this close together make a streak; 3 or more get a call-out
-
-// ---------- ghost of the best run ----------
-export const GHOST_SAMPLE_S = 0.1;            // the best delivery on each map is recorded this often and replayed beside you
-export const GHOST_ALPHA = 0.38;
 
 // ---------- a storm rolls in (2026-11-24) ----------
 // Some runs on these maps turn wet partway along: rain fades in and the mud loses grip.

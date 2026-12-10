@@ -18,7 +18,6 @@ import { wallet } from './game/wallet.js';
 import { createMusic } from './audio/music.js';
 import { createLoader } from './game/loader.js';
 import { COINS_PER_CRUSH, FREE_SEASONS, SLOWMO_BUMP, SLOWMO_SCALE, SLOWMO_SECONDS, STORM_MAPS, STORM_CHANCE, STORM_STARTS_AT, STORM_RAMP_S, STORM_RAIN } from './game-config.js';
-import { createGhost } from './game/ghost.js';
 import { createAchievements } from './game/achievements.js';
 import { createStreak } from './game/streak.js';
 import { createSoundSettings } from './game/sound-settings.js';
@@ -132,18 +131,15 @@ let slowMoT = 0;
 let hardLandT = 0, jumpEndT = 0;
 const landed = () => { if (hardLandT > 0 && jumpEndT > 0 && session.state === 'play') { slowMoT = SLOWMO_SECONDS; hardLandT = jumpEndT = 0; } };
 { const bump = audio.bump; audio.bump = (strength, massT) => { bump(strength, massT); if (strength >= SLOWMO_BUMP) { hardLandT = 0.15; landed(); } }; }
-// ---------- the ghost of the best run, and the storm that sometimes rolls in ----------
-const ghost = createGhost();
-// fx: this run's ghost ({ data, car }), where its storm starts (null: none) and how heavy it is now (0 to 1)
-const fx = { ghost: null, stormAt: null, storm: 0 };
+// ---------- the storm that sometimes rolls in ----------
+// fx: where this run's storm starts (null: none) and how heavy it is now (0 to 1)
+const fx = { stormAt: null, storm: 0 };
 function startFx() {
-  const g = ghost.start(content.season.id, selection.car.id), car = g && content.cars.find(c => c.id === g.car);
-  fx.ghost = car ? { data: g, car } : null;
   const t = season.trail, [a, b] = STORM_STARTS_AT;
   fx.stormAt = STORM_MAPS.includes(content.season.id) && Math.random() < STORM_CHANCE ? t.start + (t.depot - t.start) * (a + Math.random() * (b - a)) : null;
-  fx.storm = 0; sim.wet = 0; slowMoT = 0; renderer.ghost = null;
+  fx.storm = 0; sim.wet = 0; slowMoT = 0;
 }
-// every frame: the storm and the ghost follow where the truck is and the run's clock
+// every frame: the storm follows where the truck is
 function updateFx(dt, live) {
   const inRun = session.state !== 'garage', x = sim.main.parts.truck.getPosition().x;
   if (inRun && live && fx.stormAt != null && x > fx.stormAt && fx.storm < 1) {
@@ -152,20 +148,12 @@ function updateFx(dt, live) {
   }
   sim.wet = inRun ? fx.storm : 0;
   renderer.setStorm(inRun ? fx.storm * STORM_RAIN : 0);
-  const pose = inRun && fx.ghost ? ghost.poseAt(fx.ghost.data, session.run.time) : null;
-  renderer.ghost = pose ? { car: fx.ghost.car, ...pose } : null;
-  if (live) { const w = sim.main.parts.wheels[0]; ghost.sample(session.run.time, x, sim.main.parts.truck.getPosition().y, sim.main.parts.truck.getAngle(), w.getAngle()); }
 }
-const fmtTime = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}.${Math.floor((t % 1) * 10)}`;
-// the delivery screen's extra lines, and the counters behind the achievements
+// the counters behind the achievements, on delivery
 session.onDelivered = run => {
-  const r = ghost.finish(run.time), rows = [];
-  if (r?.best) { rows.push(['Best time here', r.previous ? `New record! ${fmtTime(r.previous - run.time)} faster` : 'First run here']); }
-  else if (r) rows.push(['Best time here', fmtTime(r.previous)]);
   if (fx.storm > 0.5) achievements.count('storms');
   achievements.count('deliveries'); achievements.addClass(sim.main.car.class); achievements.set('rank', progress.rank);
   achievements.submitTime(content.season.id, run.time); achievements.sync();
-  return rows;
 };
 session.onBog = () => achievements.count('bogs');
 session.onCrush = () => achievements.count('crushes');
@@ -237,7 +225,7 @@ const input = createInput(hud.els, {
 });
 
 function newRun() {
-  ghost.stop(); applyQuality();
+  applyQuality();
   sim.init(sim.trail.start, selection); session.reset(); trap.reset(); hud.resetTrip(); startFx(); audio.preparePower?.(selection.car.power);
   drive(sim.main);
   sim.ctl.auto = true; setGear('L'); sim.ctl.awd = false; sim.ctl.diff = false; hud.showMode('awd', false); hud.showMode('diff', false);
@@ -259,7 +247,7 @@ function askToNotify() {
   document.getElementById('notifyLater').onclick = () => done(false);
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && !resetting) { notify.schedule(); if (cloudChecked) cloud.save(true); } });
-function openGarage() { ghost.stop(); applyQuality(); achievements.sync(); setTimeout(askToNotify, 700); setTimeout(showStreak, 500); trap.reset(); renderer.clearTracks(); session.state = 'garage'; audio.suspend(); garage.show(); music.play('garage'); if (cloudLater) checkCloud(); else if (cloudChecked) cloud.save(); }
+function openGarage() { applyQuality(); achievements.sync(); setTimeout(askToNotify, 700); setTimeout(showStreak, 500); trap.reset(); renderer.clearTracks(); session.state = 'garage'; audio.suspend(); garage.show(); music.play('garage'); if (cloudLater) checkCloud(); else if (cloudChecked) cloud.save(); }
 
 // ---------- loading screens: the heavy work happens behind them, and the bar reports it ----------
 const until = (test, ms) => new Promise(r => { const t0 = performance.now(); const poll = () => test() || performance.now() - t0 > ms ? r() : requestAnimationFrame(poll); poll(); });
@@ -390,12 +378,11 @@ function showStreak() {
   ov.hidden = false;
   document.getElementById('streakClaim').onclick = () => { ov.hidden = true; wallet.add(streak.claim()); uiAudio.play('ui-buy'); haptics.tick(); garage.seasonChanged(); };
 }
-// settings: the ghost switch, and Google's leaderboards and achievements once signed in
+// settings: Google's leaderboards and achievements once signed in
 {
-  const open = sound.open, btn = document.getElementById('ghostBtn');
-  const show = () => { const on = ghost.enabled; btn.textContent = on ? 'On' : 'Off'; btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', String(on)); document.getElementById('playRow').hidden = !achievements.available; };
+  const open = sound.open;
+  const show = () => { document.getElementById('playRow').hidden = !achievements.available; };
   sound.open = () => { open(); show(); };
-  btn.addEventListener('click', () => { ghost.enabled = !ghost.enabled; show(); if (!ghost.enabled) { fx.ghost = null; renderer.ghost = null; } });
   document.getElementById('boardsBtn').addEventListener('click', () => achievements.showLeaderboards());
   document.getElementById('achievesBtn').addEventListener('click', () => achievements.showAchievements());
 }
@@ -485,7 +472,7 @@ function frame(now) {
 }
 
 // test hook: the browser tests read the live game through this handle
-window.__haul = { ghost, achievements, streak, fx, account, notify, missions, progress, trap, music, sim, view, renderer, session, audio, uiAudio, sound, garage, content, loader, drive, setGear, setMode, engine, handbrake, startRun, switchSeason, snap: () => view.snap() };
+window.__haul = { achievements, streak, fx, account, notify, missions, progress, trap, music, sim, view, renderer, session, audio, uiAudio, sound, garage, content, loader, drive, setGear, setMode, engine, handbrake, startRun, switchSeason, snap: () => view.snap() };
 
 // the garage scene behind the menu: the default car parked at the start
 sim.init(sim.trail.start, selection);

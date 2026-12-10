@@ -17,8 +17,8 @@ records the user's feedback on wheels, driving feel, sound and smoothness: keep 
   confirmation, never on the top bar. Settings also holds the reminders switch and the privacy link (`PRIVACY_URL`,
   `site/privacy-policy.html`, published by `.github/workflows/pages.yml`). The shop has three tabs, Featured, Coins and
   Ranks (user, 2026-11-24): no single trucks for money (bundles only; single trucks are bought with coins). Every product
-  is consumable (21 in Play Console, `node tools/play-products.mjs`); rank packs are $4.99-19.99. Refunds are taken back through
-  `src/game/refunds.js` and the `voided` function. Every run and prop gets a level run-up (`OBSTACLE_APPROACH_M`).
+  is consumable (21 in Play Console, `node tools/play-products.mjs`); rank packs are $1.99-10.00 and $10.00 is the most
+  anything in the shop costs. Refunds are taken back through `src/game/refunds.js` and the `voided` function. Every run and prop gets a level run-up (`OBSTACLE_APPROACH_M`).
 - **Saves (2026-11-24):** progress lives in localStorage on the device and, once signed in to Google Play Games, in one
   Saved Games snapshot (`src/game/cloud-save.js`, `PlayGamesPlugin.java`): the save with more XP wins, RESET empties both.
   Android backup is off in `AndroidManifest.xml` (it restored an old rank-35 / 40M test save after every reinstall); never

@@ -120,8 +120,6 @@ export function createRenderer({ view, sim, content, onEvent }) {
     flash: on => vehicles.flash(on),
     // the storm (main.js, each frame); the rain itself is the atmosphere's
     setStorm(storm) { sky.storm = storm; air.setRain(storm); },
-    // the ghost of the best run: { car, x, y, a, spin } or null
-    set ghost(g) { vehicles.ghost = g; },
     hitGlow: () => vehicles.hitGlow(),
     // called on each lightning bolt (the audio's thunder)
     set onLightning(fn) { air.onBolt = fn; },

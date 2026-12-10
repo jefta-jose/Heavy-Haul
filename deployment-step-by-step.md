@@ -213,7 +213,7 @@ The products page only opens after a bundle has been uploaded (Part 4).
    convert the other countries, and **Activate** it. Every product is consumable (the game consumes it after granting;
    there's nothing to tick for that in a one-time product). The shop has three tabs: Featured (Rookie pack, Starter boost,
    Every map, Next in every class, Top of every class, the five "Every <class> truck" packs, The whole fleet), Coins (six
-   packs) and Ranks ($4.99 / $9.99 / $11.99 / $19.99, `SHOP_RANK_PACKS`). No single trucks are sold for money: players buy
+   packs) and Ranks ($1.99 / $4.66 / $7.33 / $10.00, `SHOP_RANK_PACKS`). No single trucks are sold for money: players buy
    those with coins in the garage. A product id can never be reused, even after deleting it.
 3. **License testers:** Play Console (account level) > **Settings > License testing**: add the testers' emails so their
    purchases use test cards and cost nothing.

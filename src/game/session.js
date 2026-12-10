@@ -82,7 +82,7 @@ export function createSession({ sim, hud, season, progress, missions, onRestart,
     api.persist();
     const done = missions?.deliver(missionRun(true)); if (done) missionDone(done);
     if (!done) onSuccess?.();
-    const extra = api.onDelivered?.(run) ?? [];   // main.js: the ghost's best time, the storm
+    const extra = api.onDelivered?.(run) ?? [];   // main.js: achievement counters
     const rank = progress?.progress;
     const m = Math.floor(run.time / 60), s = Math.floor(run.time % 60);
     hud.showMessage(load ? 'Delivered' : 'Trail complete', load ? `${load.name} delivered` : `${trail.name} crossed`, '', [
