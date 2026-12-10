@@ -369,6 +369,7 @@ function showStreak() {
   const d = streak.due(), ov = document.getElementById('streakOv');
   if (!d || session.state !== 'garage' || loading || !ov.hidden) return;
   document.getElementById('streakTitle').textContent = `Day ${d.day}: ${d.coins.toLocaleString('en-US')} coins`;
+  document.getElementById('streakNote').textContent = d.day >= d.days.length ? 'That was the last one. Enjoy the coins.' : 'Come back tomorrow for the next one.';
   const box = document.getElementById('streakDays'); box.replaceChildren();
   d.days.forEach((coins, i) => {
     const e = document.createElement('div'); e.className = 'sd' + (i + 1 < d.day ? ' done' : i + 1 === d.day ? ' today' : '');

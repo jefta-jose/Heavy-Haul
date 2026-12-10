@@ -283,7 +283,7 @@ export const WET_MUD_GRIP_LOSS = 0.15;        // mud grip lost in full rain (a f
 // ---------- coming back every day ----------
 export const DAILY_COINS = 2500;              // the daily challenge (one contract a day, among the missions)
 export const WEEKLY_COINS = 10000;            // the weekly challenge (harder: two twists)
-export const STREAK_COINS = [300, 500, 700, 1000, 1300, 1600, 4000];   // day 1 to 7 of coming back in a row; then it starts over (9,400 a week)
+export const STREAK_COINS = [300, 500, 700, 1000, 1300, 1600, 4000];   // seven one-time steps paid as the player logs in on new days: 9,400 in total, then never again
 
 // ---------- Google Play Games: leaderboards and achievements ----------
 // Ids come from Play Console (Grow > Play Games Services > Leaderboards / Achievements). An empty id is skipped, so nothing is
