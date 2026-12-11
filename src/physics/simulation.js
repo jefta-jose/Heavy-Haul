@@ -1,4 +1,4 @@
-import { GLOBAL_FUEL_BURN_MULTIPLIER, NEVER_STUCK_MU, NEVER_STUCK_MUD_DRAG, NEVER_STUCK_BOG_DRAG, NEVER_STUCK_CLIMB_MU, POWER_TIMES, NITRO_ACCEL, NITRO_TOP_SHARE, NITRO_BRAKE_SECONDS, INSTANT_BRAKE_RATE, SHOCKWAVE_RANGE_M, SHOCKWAVE_BEHIND_M, REPAIR_FUEL, REPAIR_DAMAGE, DAMAGE_START_KMH, DAMAGE_PER_HIT, DAMAGE_HIT_COOLDOWN_S, DAMAGE_SLOWEST_POWER, TIP_MAX_LENGTH_M, TIP_KICK, AUTO_UP_AT, AUTO_DOWN_AT, AUTO_HOLD_S, REVERSE_AFTER_S, MIN_PULL_BY_CLASS, FUEL_TANK_SECONDS_BY_CLASS, FUEL_IDLE_SHARE, STATION_STOP_KMH, STATION_FILL_SECONDS, STATION_REPAIR_SECONDS, START_BARRIER_BEHIND_M, ROLLBACK_SLOPE_DEG, ROLLBACK_ENGINE_BRAKE, ROLLBACK_EASE_S, ROLLBACK_EASE_BRAKE, WET_MUD_GRIP_LOSS } from '../game-config.js';
+import { GLOBAL_FUEL_BURN_MULTIPLIER, NEVER_STUCK_MU, NEVER_STUCK_MUD_DRAG, NEVER_STUCK_BOG_DRAG, NEVER_STUCK_CLIMB_MU, POWER_TIMES, NITRO_ACCEL, NITRO_TOP_SHARE, NITRO_BRAKE_SECONDS, INSTANT_BRAKE_RATE, SHOCKWAVE_RANGE_M, SHOCKWAVE_BEHIND_M, REPAIR_FUEL, REPAIR_DAMAGE, DAMAGE_START_KMH, DAMAGE_PER_HIT, DAMAGE_HIT_COOLDOWN_S, DAMAGE_SLOWEST_POWER, TIP_MAX_LENGTH_M, TIP_KICK, AUTO_UP_AT, AUTO_DOWN_AT, AUTO_HOLD_S, REVERSE_AFTER_S, MIN_PULL_BY_CLASS, FUEL_TANK_SECONDS_BY_CLASS, FUEL_IDLE_SHARE, STATION_STOP_KMH, STATION_FILL_SECONDS, STATION_REPAIR_SECONDS, START_BARRIER_BEHIND_M, ROLLBACK_SLOPE_DEG, ROLLBACK_ENGINE_BRAKE, ROLLBACK_EASE_S, ROLLBACK_EASE_BRAKE, WET_MUD_GRIP_LOSS, AIR_PITCH_RPS, AIR_PITCH_RESPONSE, AIR_PITCH_ACCEL, AIR_PITCH_DAMP, AIR_PITCH_MAX_UP, AIR_PITCH_MAX_DOWN, AIR_PITCH_ARM_S } from '../game-config.js';
 import { createTerrain, seasonSurfaces } from './terrain.js';
 import { buildObstacles, CRUSH_IMPULSE } from './obstacles.js';
 import { buildVehicle, wheelRadius } from './vehicle.js';
@@ -301,6 +301,22 @@ export function createSimulation(pl, { season, rockHulls, wheelTypes = {} }) {
     const easing = st.rollback ? ROLLBACK_EASE_BRAKE * Math.max(0, 1 - v.rollT / ROLLBACK_EASE_S) ** 2 : 0;
     const brake = wrecked ? 1 : Math.max(st.brake, st.hold ? 0.7 : 0, easing);
     const grounded = wheels.some(w => load.get(w)?.imp > 0);
+    // Air control (user, 2026-12-11): with every tire off the ground the pedals pitch the truck about its centre of mass,
+    // gas lifting the nose and the brake dropping it, so a big jump can be levelled for the landing. The impulse follows
+    // the truck's own inertia, so a light buggy and a loaded road train turn alike. The pedal asks for a pitch rate that
+    // fades out as the nose reaches a safe attitude, so it levels the truck without ever flipping it on its own, and with
+    // neither pedal down the spin slowly settles. Only real air counts: a wheel merely unloaded by a bump must not steer it.
+    v.airT = grounded ? 0 : (v.airT ?? 0) + dt;
+    if (!grounded && !wrecked && v.airT >= AIR_PITCH_ARM_S) {
+      const level = Math.atan2(Math.sin(ang), Math.cos(ang));
+      const pitch = Math.max(-1, Math.min(1, (st.engine === 'on' ? ctl.gas : 0) - ctl.brake));
+      const room = pitch > 0 ? AIR_PITCH_MAX_UP - level : level - AIR_PITCH_MAX_DOWN;
+      const target = pitch * Math.min(AIR_PITCH_RPS, Math.max(0, room) * AIR_PITCH_RESPONSE);
+      const spin = truck.getAngularVelocity();
+      const alpha = (target - spin) * (pitch ? AIR_PITCH_RESPONSE : AIR_PITCH_DAMP);
+      const cm = truck.getLocalCenter(), I = truck.getInertia() - truck.getMass() * (cm.x * cm.x + cm.y * cm.y);
+      truck.applyAngularImpulse(I * Math.max(-AIR_PITCH_ACCEL, Math.min(AIR_PITCH_ACCEL, alpha)) * dt, true);
+    }
     // nitro's instant brake: armed by the boost, it waits through the recharge and after for any tap on the brake, at any
     // speed; then it takes the truck's speed straight off, whatever it weighs, finishing the stop even if the pedal is let
     // go, and it is used up. Braking during the boost ends the boost.

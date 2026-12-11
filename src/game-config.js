@@ -269,6 +269,18 @@ export const AIR_MIN_S = 0.8;
 export const AIR_MIN_KMH = 45;
 export const AIR_MIN_HEIGHT_M = 0.8;
 export const COINS_PER_AIR_S = 15;            // and pays this a second in the air
+// Air control (user, 2026-12-11): with every tire off the ground the pedals pitch the truck, gas lifting the nose and
+// the brake dropping it, so a jump can be levelled for the landing. The impulse is scaled to the truck's own inertia,
+// so a light buggy and a loaded road train turn alike, and the spin eases to the pedal's own rate instead of winding up.
+// The pitch stops at a safe attitude in each direction, so a held pedal cannot flip the truck on its own, and it only
+// starts after AIR_PITCH_ARM_S of real air: a wheel momentarily unloaded by a bump must not steer the truck.
+export const AIR_PITCH_RPS = 1.7;             // the pitch rate a held pedal turns the truck at (radians per second)
+export const AIR_PITCH_RESPONSE = 5.5;        // how quickly the spin follows the pedal (1/s)
+export const AIR_PITCH_ACCEL = 7;             // most angular acceleration the pedals can command (rad/s²)
+export const AIR_PITCH_DAMP = 0.8;            // with neither pedal down the spin settles at this rate (1/s)
+export const AIR_PITCH_MAX_UP = 0.35;         // gas lifts the nose to this many radians above level (20°)
+export const AIR_PITCH_MAX_DOWN = -0.4;       // the brake drops it to this many radians below level (-23°)
+export const AIR_PITCH_ARM_S = 0.2;           // real air before the pedals take over (a bump unload is shorter than this)
 export const CRUSH_STREAK_S = 2.5;            // things crushed this close together make a streak; 3 or more get a call-out
 
 // ---------- a storm rolls in (2026-11-24) ----------

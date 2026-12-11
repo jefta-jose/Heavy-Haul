@@ -41,6 +41,20 @@ test('the drawn body eases to its lift: no jump, no overshoot, the same at any f
   assert(Math.abs(run(30, 0.3).s.lift - run(120, 0.3).s.lift) < 1e-9, 'frame rate does not change it');
 });
 
+test('in the air the pedals balance the truck: gas lifts the nose, the brake drops it, neither flips it', () => {
+  const fly = (pedal, seconds) => {
+    const s = spawn(newSim(), content.season.trail.start, { gear: 'H' });
+    for (const b of [s.truck, ...s.wheels]) b.setLinearVelocity(s.V(0, 16));   // straight up, clear of the trail
+    advance(s, 0.3);
+    const a0 = s.truck.getAngle();
+    s.ctl[pedal] = 1; advance(s, seconds);
+    return s.truck.getAngle() - a0;
+  };
+  assert(fly('gas', 0.6) > 0.1, 'gas lifts the nose');
+  assert(fly('brake', 0.6) < -0.1, 'the brake drops it');
+  assert(fly('gas', 2) < 0.6 && fly('brake', 2) > -0.6, 'a held pedal levels the truck, never flips it');
+});
+
 test('suspension articulates and settles after a hit', () => {
   const s = spawn(newSim(), content.season.trail.start), y0 = s.truck.getPosition().y;
   s.truck.applyLinearImpulse(s.V(0, 9000), s.truck.getWorldCenter(), true);
