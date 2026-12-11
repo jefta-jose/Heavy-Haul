@@ -19,15 +19,21 @@ import { formatCoins } from './format.js';
 
 import { deriveSpecs } from '../../tools/lib/specs.js';
 import { wallet } from './wallet.js';
-import { createShop } from './shop.js';
 import { seasonPass } from './season-pass.js';
 import { FREE_SEASONS } from '../game-config.js';
-import { KNOBS, POWERS, upgradeCost, STEP, MAX_LEVEL, applyTuning, withPower, clampLevel, loadTuning, saveTuning, validLevels, loadPowers, savePowers } from './tuning.js';
+import { trapFocus } from './focus-trap.js';
+import { makeDeck, deckSize } from './garage/deck.js';
+import { el } from './garage/ui.js';
+import { applyTuning, withPower, clampLevel, loadTuning, saveTuning, validLevels, loadPowers, savePowers } from './tuning.js';
+import { vehicleStage } from './garage/pages/vehicle.js';
+import { seasonStage } from './garage/pages/seasons.js';
+import { createTunePage } from './garage/pages/tune.js';
+import { createMissionsPage } from './garage/pages/missions.js';
+import { createShopPage } from './garage/pages/shop.js';
 
 const $ = id => document.getElementById(id);
 // a car's whole weight on the road: empty, wheels and load
 const grossTonnes = c => (c.physics.mass + c.physics.wheelMass * c.rig.axles.length) / 1000 + (c.physics.load?.massT ?? 0);
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 export function createGarage({ content, progress, missions, onSelect, onStart, onBuy, onSeason }) {
   const classes = content.roster.classes, rank = Object.fromEntries(classes.map((c, i) => [c.id, i]));
@@ -81,9 +87,14 @@ export function createGarage({ content, progress, missions, onSelect, onStart, o
   const setScene = id => { if (id === sceneFor) return; sceneFor = id; const pic = seasonPic(id); garageEl.style.setProperty('--g-scene', pic ? `url("${pic}")` : 'none'); };
   // UPGRADE and MISSIONS open a sheet over the stage (laid out like a page by game.css); its rail button lights while it is open,
   // tapping it again closes it, and opening any other page closes it too
+  const SHEETS = [['upgrade', 'tuneOv', 'gMenuTune'], ['missions', 'missionsOv', 'gMenuMissions'], ['shop', 'shopOv', 'gMenuShop']];
+  const traps = new Map();
   function sheet(name) {
-    for (const [id, ov, btn] of [['upgrade', 'tuneOv', 'gMenuTune'], ['missions', 'missionsOv', 'gMenuMissions'], ['shop', 'shopOv', 'gMenuShop']]) {
+    for (const [id, ov, btn] of SHEETS) {
       $(ov).hidden = name !== id; $(btn).classList.toggle('on', name === id);
+      // only the open dialog takes keyboard focus, and closing it puts focus back where it was (2026-12-10)
+      if (name === id && !traps.has(id)) traps.set(id, trapFocus($(ov)));
+      else if (name !== id && traps.has(id)) { traps.get(id)(); traps.delete(id); }
     }
     if (name) garageEl.dataset.sheet = name; else delete garageEl.dataset.sheet;
     if (name) requestAnimationFrame(() => decks[name]?.refresh());
@@ -114,49 +125,13 @@ export function createGarage({ content, progress, missions, onSelect, onStart, o
     if (onClick) b.addEventListener('click', onClick); else b.tabIndex = -1;
     return b;
   }
-  // a page card (Upgrade, Powers, Missions, Shop): the Trucks card's rectangle and label, `body` centred in its frame, `sub`
-  // along its foot, `tag` a ribbon at its top left, `badge` a corner marker (On, Chosen, Owned)
-  function pageCard({ label, sub, body, kind, tag, badge, on, onClick }) {
-    const b = el('button', `hc-card slide pagecard${on ? ' on' : ''}`);
-    b.append(el('span', 'hc-label', label ?? ''));
-    const frame = el('span', `hc-frame page ${kind}`);
-    if (tag) frame.append(el('span', 'stag', tag));
-    if (badge) frame.append(el('span', 'pc-badge', badge));
-    const inner = el('span', 'pc-body'); for (const x of [body].flat()) if (x) inner.append(x); frame.append(inner);
-    if (sub) frame.append(el('span', 'hc-sub', sub));
-    b.append(frame);
-    // only the card in the middle does anything when tapped (the deck turns a tap on a side card into a slide)
-    if (onClick) b.addEventListener('click', onClick); else b.tabIndex = -1;
-    return b;
-  }
   const carTag = c => !owns(c.id) ? (isOpen(c.id) ? null : `Rank ${unlockOf(c.id)}`) : null;
   const carSub = c => owns(c.id) ? `${classes[rank[c.class]]?.name ?? ''} · ${c.drive ?? ''}` : isOpen(c.id) ? `${formatCoins(progress.price(c.id))} coins` : 'Locked';
 
   // rebuild: false keeps the sliding row as it is (a swipe landing); true redraws its cards (a purchase, a new class)
   function renderStage(rebuild = true) {
-    const box = $('hcCards');
-    if (page === 'seasons') {
-      const n = seasonList.length;
-      deck.set({
-        key: 'seasons', items: seasonList, at: seasonAt, rebuild,
-        make: x => card('slide', { label: x.name, pic: seasonPic(x.id), kind: 'scene', cardArt: hasCardArt(x.id), locked: x.status !== 'playable' ? 'Coming later' : ownsSeason(x) ? null : `${formatCoins(seasonPass.price(x.id))} coins` }),
-        near: i => { setTitle(seasonList[i].name); if (seasonList[i].status === 'playable') setScene(seasonList[i].id); nearItem = seasonList[i]; renderPlay(); },
-        land: landSeason,
-      });
-      setTitle(seasonList[seasonAt]?.name ?? '');
-      if (!n) deck.clear();
-    } else {
-      const list = classCars(cls);
-      if (!list.includes(browse)) browse = list[0];
-      setTitle(browse ? nameOf(browse) : 'No trucks yet');
-      if (browse) deck.set({
-        key: `vehicle:${cls}`, items: list, at: list.indexOf(browse), rebuild,
-        make: c => card('slide', { label: nameOf(c), sub: carSub(c), pic: c.artUri.master, kind: 'car', locked: carTag(c) }),
-        near: i => { setTitle(nameOf(list[i])); nearItem = list[i]; renderPlay(); },
-        land: i => landCar(list[i]),
-      });
-      else deck.clear();
-    }
+    if (page === 'seasons') seasonStage(ctx, rebuild);
+    else vehicleStage(ctx, rebuild);
     renderSpec();
   }
   // the numbers under the middle card: the truck's live specs, or nothing for a map
@@ -171,170 +146,9 @@ export function createGarage({ content, progress, missions, onSelect, onStart, o
   }
 
   // ---------- moving through the cards: drag (the row follows the finger and a flick carries on), tap a side card, or the arrows ----------
-  // the map that lands in the middle is the map at once; a planned one is only shown
-  function landSeason(i) {
-    nearItem = null; seasonAt = i; const s = seasonList[i];
-    if (ownsSeason(s) && s.id !== seasonId) { seasonId = s.id; onSeason?.(s.id); }
-    renderSpec(); renderPlay();
-  }
-  // an owned truck that lands in the middle is the one PLAY drives
-  function landCar(c) { nearItem = null; browse = c; if (owns(c.id) && c.id !== car.id) choose(c); setTitle(nameOf(c)); renderTop(); renderSpec(); renderPlay(); }
   function showCar(c) { browse = c; if (owns(c.id) && c.id !== car.id) choose(c); render(); }
   const stepPage = d => deck.go(d);
 
-  // the sliding row: every card sits at a float position, the middle one at 0; side cards shrink, tilt and dim.
-  // Trucks and Seasons use it, and so do Shop, Missions and Upgrade (user, 2026-11-24: "just like the cars and the seasons
-  // have slidable cards implement that for the other sections"). `wrap` rows go round (Trucks, Seasons); the pages' rows
-  // stop at their ends and keep every card in the page. `size` gives the middle card's size and how small the side ones are.
-  // `circle` rows (the pages) go round too, but draw each of their cards once, at its nearest place to the middle, so there
-  // are always cards to the left and right of the middle one and never the same card twice.
-  function makeDeck(box, { stage = box, track = null, wrap: wraps = true, circle = false, guard = () => true, size }) {
-    const slots = new Map();   // index (unbounded when the row wraps) -> card element
-    let cfg = null, key = null, pos = 0, vel = 0, target = null, raf = 0, last = 0, near = null;
-    let m = { step1: 1, step2: 1, side: .55 };
-    const n = () => cfg?.items.length ?? 0, wrap = k => wraps ? ((k % n()) + n()) % n() : Math.max(0, Math.min(n() - 1, k));
-    function measure() {
-      const W = box.clientWidth || 1, H = box.clientHeight || 1, { w, h, side, gap } = size(W, H), sw = w * side;
-      m = { step1: w / 2 + gap + sw / 2, step2: sw + gap, side };
-      box.style.setProperty('--w', `${w}px`); box.style.setProperty('--h', `${h}px`);
-    }
-    // a card d places from the middle: moved out, tilted, shrunk and dimmed
-    function pose(e, d) {
-      const ad = Math.abs(d), a = Math.min(ad, 1), sc = 1 - (1 - m.side) * a, sign = Math.sign(d);
-      const x = sign * (a * m.step1 + Math.max(ad - 1, 0) * m.step2);
-      e.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0) rotateY(${(-sign * a * 16).toFixed(2)}deg) scale(${sc.toFixed(4)})`;
-      e.style.opacity = ad <= 1.5 ? 1 : Math.max(0, 1 - (ad - 1.5) / 1.1);
-      e.style.zIndex = String(100 - Math.round(ad * 10));
-      e.style.setProperty('--a', a.toFixed(3)); e.style.setProperty('--s', sc.toFixed(4));
-      e.classList.toggle('mid', ad < 0.5);
-      e.style.visibility = ad > 2.6 ? 'hidden' : '';
-    }
-    // how far card i is from the middle, the short way round
-    const offset = i => { const c = n(); let d = (((i - pos) % c) + c) % c; if (d > c / 2) d -= c; return d; };
-    function draw() {
-      if (!cfg) return;
-      const count = n(), reach = count > 1 ? 3 : 0, base = Math.round(pos), keep = new Set();
-      if (circle) {
-        for (let i = 0; i < count; i++) {
-          const d = offset(i); keep.add(i);
-          let e = slots.get(i);
-          if (!e) {
-            e = cfg.make(cfg.items[i]); e.dataset.k = i; e.tabIndex = -1;
-            // a side card only comes to the middle: its buttons do nothing until it is there
-            e.addEventListener('click', ev => { const dd = offset(i); if (Math.abs(dd) >= 0.5) { ev.stopPropagation(); ev.preventDefault(); to(Math.round(target ?? pos) + Math.round(dd)); } }, true);
-            slots.set(i, e); box.append(e);
-          }
-          pose(e, d);
-        }
-      } else
-      // a row that wraps draws the cards near the middle; a page's row draws all of its cards
-      for (let k = wraps ? base - reach : 0; k <= (wraps ? base + reach : count - 1); k++) {
-        const d = k - pos, ad = Math.abs(d);
-        if (wraps && ad > 2.6) continue;
-        keep.add(k);
-        let e = slots.get(k);
-        if (!e) {
-          e = cfg.make(cfg.items[wrap(k)]); e.dataset.k = k; e.tabIndex = -1;
-          // a side card only comes to the middle: its buttons do nothing until it is there
-          e.addEventListener('click', ev => { if (k !== Math.round(target ?? pos)) { ev.stopPropagation(); ev.preventDefault(); to(k); } }, true);
-          slots.set(k, e); box.append(e);
-        }
-        pose(e, d);
-      }
-      for (const [k, e] of slots) if (!keep.has(k)) { e.remove(); slots.delete(k); }
-      const thumb = track?.firstElementChild;
-      if (thumb && count > 1) { thumb.style.width = `${100 / count}%`; thumb.style.transform = `translateX(${(((pos % count) + count) % count * 100).toFixed(1)}%)`; }
-      const at = count ? wrap(base) : null;
-      if (at !== near) { near = at; if (at != null) cfg.near?.(at); }
-    }
-    // a critically damped spring: no bounce, and a flick's speed carries straight into it
-    function tick(t) {
-      const dt = Math.min(32, t - (last || t)); last = t;
-      if (target != null) {
-        const w = 0.018, acc = w * w * (target - pos) - 2 * w * vel;
-        vel += acc * dt; pos += vel * dt;
-        if (Math.abs(target - pos) < 0.0015 && Math.abs(vel) < 0.0002) {
-          pos = target; vel = 0; const k = target; target = null; raf = 0; last = 0; draw(); cfg?.land?.(wrap(k)); return;
-        }
-      }
-      draw(); raf = requestAnimationFrame(tick);
-    }
-    const run = () => { if (!raf) { last = 0; raf = requestAnimationFrame(tick); } };
-    function to(k) { if (n() < 2) return; target = wraps ? k : Math.max(0, Math.min(n() - 1, k)); run(); }
-    // dragging
-    let drag = null;
-    stage.addEventListener('pointerdown', e => {
-      if (!cfg || n() < 2 || e.button > 0 || !guard(e)) return;
-      drag = { id: e.pointerId, x0: e.clientX, pos0: pos, moving: false, pts: [[e.timeStamp, e.clientX]] };
-    });
-    stage.addEventListener('pointermove', e => {
-      if (!drag || e.pointerId !== drag.id) return;
-      const dx = e.clientX - drag.x0;
-      if (!drag.moving) {
-        if (Math.abs(dx) < 6) return;
-        drag.moving = true; drag.x0 = e.clientX; drag.pos0 = pos; target = null; vel = 0;
-        if (raf) { cancelAnimationFrame(raf); raf = 0; }
-        try { stage.setPointerCapture(e.pointerId); } catch (err) {}
-      }
-      pos = drag.pos0 - (e.clientX - drag.x0) / m.step1;
-      if (!wraps) pos = Math.max(-0.35, Math.min(n() - 0.65, pos));
-      drag.pts.push([e.timeStamp, e.clientX]); if (drag.pts.length > 8) drag.pts.shift();
-      draw();
-    });
-    const release = e => {
-      if (!drag || e.pointerId !== drag.id) return;
-      const d = drag; drag = null;
-      if (!d.moving) return;
-      swallowClick();
-      // finger speed over the last ~90 ms, in cards per ms
-      const now = e.timeStamp, recent = d.pts.filter(p => now - p[0] < 90), p0 = recent[0] ?? d.pts[0];
-      const v = now > p0[0] ? -(e.clientX - p0[1]) / (now - p0[0]) / m.step1 : 0;
-      const fling = v * 260 * (1 + Math.abs(v) * 160);
-      let k = Math.round(pos + Math.max(-14, Math.min(14, fling)));
-      const start = Math.round(d.pos0);
-      if (k === start && Math.abs(pos - d.pos0) > 0.12) k += Math.sign(pos - d.pos0);   // a short drag still moves one card
-      vel = v; to(k);
-    };
-    stage.addEventListener('pointerup', release);
-    stage.addEventListener('pointercancel', release);
-    // a drag must not also count as a tap on the card under the finger
-    const swallowClick = () => { const stop = ev => { ev.stopPropagation(); ev.preventDefault(); }; window.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 400); };
-    window.addEventListener('resize', () => { if (cfg && box.clientWidth) { measure(); draw(); } });
-    // a card still sliding to the middle counts as picked: leaving the page or pressing PLAY mid-slide used to drop the pick
-    // (the title and scene had already changed, but `land` never ran, so the map did not switch)
-    function settle() {
-      if (target == null || !cfg) return;
-      if (raf) cancelAnimationFrame(raf); raf = 0; last = 0;
-      const k = target, c = cfg; pos = k; vel = 0; target = null; draw(); c.land?.(wrap(k));
-    }
-    return {
-      settle,
-      set(next) {
-        if (next.key !== key) settle();
-        const same = next.key === key && cfg;
-        cfg = next; box.classList.add('deck'); if (track) track.hidden = n() < 2;
-        if (same && !next.rebuild) return;
-        if (!same || target == null) { if (raf) cancelAnimationFrame(raf); raf = 0; target = null; vel = 0; pos = Math.max(0, next.at); }
-        key = next.key; near = null;
-        box.replaceChildren(); slots.clear();
-        measure(); draw();
-      },
-      clear() {
-        settle();
-        if (raf) cancelAnimationFrame(raf); raf = 0; cfg = null; key = null; target = null; vel = 0; drag = null;
-        slots.clear(); box.classList.remove('deck'); if (track) track.hidden = true;
-      },
-      go(d) { if (n() > 1) to(Math.round(target ?? pos) + d); },
-      // the card in the middle (or on its way there), to keep it there when the row is redrawn
-      get at() { return cfg ? wrap(Math.round(target ?? pos)) : 0; },
-      // after the page opens: its real size is known only once it is shown
-      refresh() { if (cfg && box.clientWidth) { measure(); draw(); } },
-    };
-  }
-  function deckSize(W, H) {
-    const tall = W < H * 1.3, w = tall ? W * 0.8 : Math.min(W * 0.44, H * 1.6), h = Math.min(H - 30, w * (tall ? 0.78 : 0.76));   // room for the label above and the specs below
-    return { w, h, side: tall ? 0.62 : 0.56, gap: Math.max(10, W * 0.02) };
-  }
   const deck = makeDeck($('hcCards'), {
     stage: $('hcStage'), track: $('hcTrack'),
     // a swipe on the Shop, Missions or Upgrade page moves that page, never the hidden truck or map row behind it
@@ -398,14 +212,9 @@ export function createGarage({ content, progress, missions, onSelect, onStart, o
   function pageAction() {
     const sheetName = garageEl.dataset.sheet; if (!sheetName) return null;
     const x = pageMid[sheetName]; if (!x) return null;
-    if (sheetName === 'upgrade' && x.knob) {
-      const level = clampLevel(tuneOf(car.id)[x.knob.id]); if (level >= MAX_LEVEL) return null;
-      const price = upgradeCost(car, level, level + STEP);
-      return { label: '', coins: price, poor: wallet.coins < price, run: () => { if (setLevel(x.knob, level + STEP)) lockPlay(); else shake($('tuneCoins').parentElement); } };
-    }
-    if (sheetName === 'upgrade' && x.power) return powers[car.id] === x.power.id ? null : { label: 'Equip', run: () => { equip(x.power); lockPlay(); } };
-    if (sheetName === 'missions') return missions?.active?.id === x.id ? null : { label: 'Choose', run: () => { pickMission(x); lockPlay(); } };
-    if (sheetName === 'shop') return shop.done(x) ? null : { label: '', text: buying ? '…' : shop.priceText(x), busy: buying, run: () => buyOffer(x) };
+    if (sheetName === 'upgrade') return tunePage.action(x);
+    if (sheetName === 'missions') return missionsPage.action(x);
+    if (sheetName === 'shop') return shopPage.action(x);
     return null;
   }
   function renderPlay() {
@@ -451,197 +260,35 @@ export function createGarage({ content, progress, missions, onSelect, onStart, o
   function choose(c) { car = c; try { localStorage.setItem('haul.car', c.id); } catch (e) {} onSelect(car); }
   const shake = box => { box.classList.remove('short'); void box.offsetWidth; box.classList.add('short'); };
 
-  // ---------- upgrades: a tile per knob with its icon, its level and the price of the next step; the powers below ----------
-  // one upgrade: its icon, level and pips; PLAY buys the next step (upgradeStep), the small − sells one back
-  function tuneTile(knob) {
-    const t = tuneOf(car.id), n = MAX_LEVEL / STEP, level = clampLevel(t[knob.id]), full = level >= MAX_LEVEL;
-    const bar = el('span', 'tbar');
-    for (let i = 0; i < n; i++) bar.append(el('i', 'pip' + ((i + 1) * STEP <= level ? ' on' : '')));
-    const pic = el('i', 'tpic'); pic.append(gIcon(knob.id));
-    const card = pageCard({ label: knob.label, kind: 'pc-tune', body: [pic, bar], sub: full ? 'Max' : `Level ${level / STEP} / ${n}`, badge: full ? 'Max' : null, on: full });
-    if (level > 0) {
-      const minus = el('span', 'pc-minus', '−'); minus.setAttribute('role', 'button'); minus.setAttribute('aria-label', `Lower ${knob.label}`);
-      minus.addEventListener('click', e => { if (!card.classList.contains('mid')) return; e.stopPropagation(); setLevel(knob, level - STEP); });
-      card.querySelector('.hc-frame').append(minus);
-    }
-    return card;
-  }
-  // set a knob's level on the chosen truck, paying or refunding the difference; false when the coins are short
-  function setLevel(knob, to) {
-    const current = tuneOf(car.id), from = clampLevel(current[knob.id]), c = clampLevel(to), cost = upgradeCost(car, from, c);
-    if (c === from) return false;
-    if (cost > 0 && !wallet.spend(cost)) return false;
-    if (cost < 0) wallet.add(-cost);
-    if (c) current[knob.id] = c; else delete current[knob.id];
-    saveTuning(tuning); if (cost > 0) onBuy?.(); renderTuning(); renderTop(); renderSpec();
-    return true;
-  }
-  // The Upgrade page has two tabs, like the classes on the Trucks page (user, 2026-11-24): Upgrades (the four knobs, bought
-  // with coins) and Powers (one at a time, free to pick). It opens on Upgrades; a purchase or a pick keeps the tab and card.
-  let tuneTab = 'upgrades';
-  const TUNE_TABS = [['upgrades', 'Upgrades', 'speed'], ['powers', 'Powers', 'power']];
-  function renderTuneTabs() {
-    const box = $('tuneTabs'); box.replaceChildren();
-    for (const [id, label, ic] of TUNE_TABS) {
-      const b = el('button', 'g-class' + (id === tuneTab ? ' on' : ''));
-      const svg = gIcon(ic); if (svg) b.append(svg);
-      b.append(el('b', null, label));
-      b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(id === tuneTab));
-      b.addEventListener('click', () => { if (id !== tuneTab) { tuneTab = id; renderTuning(); } });
-      box.append(b);
-    }
-  }
-  function renderTuning() {
-    const t = tuneOf(car.id), key = `upgrade:${car.id}:${tuneTab}`;
-    renderTuneTabs();
-    // Engine (or the first power) starts in the middle; after a purchase the same card stays there
-    const items = tuneTab === 'powers' ? POWERS.map(power => ({ power })) : KNOBS.map(knob => ({ knob }));
-    decks.upgrade.set({ key, rebuild: true, at: decks.upgrade.key === key ? decks.upgrade.at : 0, items,
-      make: x => x.knob ? tuneTile(x.knob) : powerCard(x.power), near: midOf('upgrade', items) });
-    decks.upgrade.key = key;
-    $('tuneReset').disabled = !Object.keys(t).length;   // greyed out while the truck is stock
-    $('tuneReset').style.visibility = tuneTab === 'powers' ? 'hidden' : '';   // it resets upgrades only
-    $('tuneCoins').textContent = formatCoins(wallet.coins);
-    $('tuneFor').textContent = nameOf(car);
-  }
-  $('tuneReset').addEventListener('click', () => {
-    const t = tuneOf(car.id); for (const knob of KNOBS) wallet.add(-upgradeCost(car, clampLevel(t[knob.id]), 0));
-    tuning[car.id] = {}; saveTuning(tuning); renderTuning(); render();
-  });
   // only a truck the player owns can be upgraded: the button is off while an unbought one is in view
   const inView = () => page === 'vehicle' ? browse : car;
-  $('gMenuTune').addEventListener('click', () => {
-    if (!owns(inView().id)) { shake($('gMenuTune')); return; }
-    if (garageEl.dataset.sheet === 'upgrade') { sheet(null); render(); return; }
-    go('vehicle'); if (!owns(car.id)) return; tuneTab = 'upgrades'; renderTuning(); sheet('upgrade');
-  });
-  $('tuneDone').addEventListener('click', () => { sheet(null); render(); });
 
-  // powers: one at a time for this truck, kept until another is picked; tapping the one that is on turns it off
-  function powerCard(power) {
-    const on = power.id === powers[car.id], pic = el('i', 'tpic'); pic.append(gIcon(power.id));
-    return pageCard({ label: power.label, kind: 'pc-power', body: [pic, el('small', 'pc-text', power.short ?? power.what)], badge: on ? 'On' : null, on,
-      // tapping the one that is on takes it off; PLAY puts one on
-      onClick: e => { if (!e.currentTarget.classList.contains('mid') || !on) return; delete powers[car.id]; savePowers(powers); renderTuning(); renderPlay(); } });
-  }
-  const equip = power => { powers[car.id] = power.id; savePowers(powers); renderTuning(); };
-
-  // ---------- missions: a row per offer with its XP; one can be chosen, and tapping it again puts it down ----------
-  function renderMissions() {
-    if (!missions) return;
-    const active = missions.active, cards = [];
-    const row = (m, tag) => {
-      const on = active?.id === m.id, stars = missions.starsFor?.(m) ?? 1, need = missions.needsFor?.(m);
-      const pay = `+${missions.xpFor(m).toLocaleString('en-US')} XP${m.coins ? ` · +${formatCoins(m.coins)} coins` : ''}`;
-      const body = [el('em', 'mstars', '★'.repeat(stars) + '☆'.repeat(3 - stars)), el('b', 'pc-goal', m.text)];
-      if (m.story) body.push(el('i', 'pc-story', m.story));
-      if (need) body.push(el('span', 'mneed', need.rank ? `Rank ${need.rank}: ${nameOf(need.car)}` : `Buy the ${nameOf(need.buy)}`));
-      return pageCard({ label: m.title, kind: 'pc-mission', body, sub: pay, on, badge: on ? 'Chosen' : null,
-        tag: tag === 'sig' ? 'Signature' : m.daily ? 'Daily' : m.weekly ? 'Weekly' : m.featured ? 'Featured' : null,
-        // tapping the chosen one puts it down; PLAY chooses
-        onClick: e => { if (e.currentTarget.classList.contains('mid') && on) pickMission(m); } });
-    };    // the chosen truck's signature haul, when this is its home map; only missions are shown, no hints about other maps
-    // (user, 2026-11-24)
-    const sig = car && missions.signatureFor?.(car);
-    if (sig) cards.push(() => row(sig, 'sig'));
-    const offers = missions.offers.filter(m => m.id !== sig?.id);
-    for (const m of offers) cards.push(() => row(m, m.daily || m.weekly ? 'feat challenge' : m.featured ? 'feat' : ''));
-    // the chosen mission (else the first) starts in the middle; after a choice the same card stays there
-    const key = `missions:${car.id}:${offers.map(m => m.id).join(',')}`, first = cards.length - offers.length;
-    const chosen = offers.findIndex(m => m.id === active?.id);
-    const items = [...(sig ? [sig] : []), ...offers];
-    decks.missions.set({ key, rebuild: true, items: cards, make: f => f(), near: midOf('missions', items),
-      at: decks.missions.key === key ? decks.missions.at : chosen >= 0 ? first + chosen : Math.min(first, cards.length - 1) });
-    decks.missions.key = key;
-  }
-  // choose a mission (or put the chosen one down); a mission for one truck or class picks that truck
-  function pickMission(m) {
-    missions.choose(m.id, car);
-    const on = missions.active?.id === m.id, want = on && m.car ? playable.get(m.car) : null;
-    if (want && want.id !== car.id) { cls = want.class; browse = want; if (owns(want.id)) choose(want); }
-    else if (on && m.class && car.class !== m.class) { const mine = classCars(m.class).filter(c => owns(c.id)).at(-1); if (mine) { cls = m.class; browse = mine; choose(mine); } }
-    nearItem = null; renderMissions(); renderTop(); renderPlay();
-  }
-  function openMissions() { go('vehicle'); renderMissions(); sheet('missions'); }
-  $('gMenuMissions').addEventListener('click', () => { if (garageEl.dataset.sheet === 'missions') { sheet(null); render(); } else openMissions(); });
-  $('missionsDone').addEventListener('click', () => { sheet(null); render(); });
-
-  // ---------- the shop: tabs, then a card per offer with its picture, what it gives and its price ----------
-  // a Google Play purchase that finished later (pending payment, app closed mid-purchase) shows up at once
-  const shop = createShop({ content, progress, wallet, onLateGrant: () => { onBuy?.(); render(); },
-    maps: { ids: seasonList.filter(s => s.status === 'playable' && !FREE_SEASONS.includes(s.id)).map(s => s.id), owns: id => seasonPass.owns(id), grant: id => seasonPass.grant(id), revoke: id => seasonPass.revoke(id) } });
-  let shopTab = 'featured';
-  function renderShop() {
-    $('shopCoins').textContent = formatCoins(wallet.coins);
-    $('shopTest').hidden = !shop.test;
-    const tabs = $('shopTabs'); tabs.replaceChildren();
-    for (const [id, label] of shop.tabs) {
-      const b = el('button', 'shop-tab' + (id === shopTab ? ' on' : ''), label); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(id === shopTab));
-      b.addEventListener('click', () => { shopTab = id; renderShop(); }); tabs.append(b);
-    }
-    const list = shop.offers(shopTab), key = `shop:${shopTab}`;
-    $('shopGrid').dataset.tab = shopTab;
-    // the first offer still for sale starts in the middle; after a purchase the same card stays there
-    decks.shop.set({ key, rebuild: true, items: list, make: offerCard, near: midOf('shop', list),
-      at: decks.shop.key === key ? decks.shop.at : Math.max(0, list.findIndex(o => !shop.done(o))) });
-    decks.shop.key = key;
-  }
+  // ---------- the pages and their shared wiring ----------
+  // The five pages above live in garage/pages/: each factory gets this view of the garage's state and helpers, and returns
+  // what the rest of the garage needs from it (the shop object, the PLAY action for its middle card). The getters keep the
+  // single set of state variables here authoritative, so a page is always showing what the garage is showing.
+  const ctx = {
+    content, progress, wallet, missions, classes, rank, playable, owns, isOpen, ownsSeason, unlockOf, classCars, nameOf,
+    seasonPass, tuneOf, tuning, saveTuning, powers, savePowers, gIcon, card, carSub, carTag, seasonPic, hasCardArt,
+    $, deck, decks, pageMid, midOf, garageEl, setTitle, setScene, go, sheet, render, renderTop, renderSpec, renderPlay, lockPlay,
+    choose, shake, formatCoins, inView, onBuy, onSeason,
+    get car() { return car; },
+    get page() { return page; },
+    get browse() { return browse; }, set browse(v) { browse = v; },
+    get cls() { return cls; }, set cls(v) { cls = v; },
+    get nearItem() { return nearItem; }, set nearItem(v) { nearItem = v; },
+    get seasonId() { return seasonId; }, set seasonId(v) { seasonId = v; },
+    get seasonAt() { return seasonAt; }, set seasonAt(v) { seasonAt = v; },
+    get seasonList() { return seasonList; },
+  };
+  const tunePage = createTunePage(ctx);
+  const missionsPage = createMissionsPage(ctx);
+  const shopPage = createShopPage(ctx);
   // the arrow keys move the open page's cards
   window.addEventListener('keydown', e => {
     const d = !garageEl.hidden && decks[garageEl.dataset.sheet]; if (!d) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { d.go(e.key === 'ArrowRight' ? 1 : -1); e.preventDefault(); }
   });
-  // A coin pack's picture: a heap of coins that fills the frame, more rows and a wider heap for a bigger pack (2 rows for
-  // the smallest, 7 for the biggest). Drawn as an SVG so it scales with the card; a soft gold glow under it.
-  function coinPile(size) {
-    const NS = 'http://www.w3.org/2000/svg', W = 160, H = 100, rows = 2 + size, fill = 0.6 + 0.065 * size;
-    const r = Math.min(W * fill / (2 + 1.64 * (rows - 1)), H * 0.9 / (2 + 1.1 * (rows - 1)));
-    const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'coinpile');
-    const base = (H + 2 * r + (rows - 1) * r * 1.1) / 2 + 2;   // the heap's foot, so it sits centred in the picture
-    const glow = document.createElementNS(NS, 'ellipse');
-    Object.entries({ cx: W / 2, cy: base - r * 0.55, rx: r * (rows + 0.8), ry: r * 0.7, fill: 'rgba(242,194,26,0.22)' }).forEach(([k, v]) => glow.setAttribute(k, v));
-    svg.append(glow);
-    let n = 17 + size * 31; const rnd = () => { n = (n * 1664525 + 1013904223) >>> 0; return n / 4294967296; };
-    for (let row = rows - 1; row >= 0; row--) {   // the top row first, so the lower, nearer coins overlap it
-      const count = rows - row, y = base - r - row * r * 1.1 - 2;
-      for (let i = 0; i < count; i++) {
-        const x = W / 2 + (i - (count - 1) / 2) * r * 1.64 + (rnd() - 0.5) * r * 0.25, c = document.createElementNS(NS, 'image');
-        c.setAttribute('href', content.hud['g2-coin']);
-        const k = r * (0.94 + rnd() * 0.12);
-        Object.entries({ x: x - k, y: y - k + (rnd() - 0.5) * r * 0.15, width: 2 * k, height: 2 * k }).forEach(([a, v]) => c.setAttribute(a, v.toFixed(2)));
-        svg.append(c);
-      }
-    }
-    return svg;
-  }
-  // an offer: its picture in the frame, what it gives along the foot; PLAY buys it (buyOffer)
-  function offerCard(o) {
-    const finished = shop.done(o), art = el('span', `sart pics${Math.min(3, o.pics.length)}`);
-    if (o.pics.length) for (const p of o.pics.slice(0, 3)) { const img = el('img'); img.src = p; img.alt = ''; img.draggable = false; img.loading = 'lazy'; art.append(img); }
-    else if (o.kind === 'coins') { art.classList.add('coins', `size${o.size}`); art.append(coinPile(o.size)); }
-    else { const g = gIcon(o.kind === 'rank' ? 'rank' : o.kind === 'bundle' ? 'bundle' : 'cash'); art.append(g); if (o.kind === 'rank') art.append(el('b', 'srank', `+${o.ranks}`)); }
-    const card = pageCard({ label: o.title, kind: `pc-offer pc-${o.kind}`, body: art, sub: o.sub, tag: o.tag || null,
-      badge: finished ? (o.kind === 'rank' ? (progress.rank >= progress.maxRank ? 'Top rank' : `Max +${progress.maxRank - progress.rank}`) : 'Owned') : null });
-    if (finished) card.classList.add('owned');
-    return card;
-  }
-  let buying = false;
-  async function buyOffer(o) {
-    if (buying || shop.done(o)) return;
-    buying = true; renderPlay();
-    const res = await shop.buy(o);
-    buying = false;
-    if (!res.ok) { if (res.error) $('shopNote').textContent = res.error; renderPlay(); return; }
-    onBuy?.(); lockPlay();
-    const got = res.got ?? { coins: 0, ups: [], trucks: [] };
-    $('shopNote').textContent = [got.coins ? `+${formatCoins(got.coins)} coins` : '', got.ups.length ? `Rank ${got.ups.at(-1).rank}` : '', got.trucks.length ? `+${got.trucks.length} truck${got.trucks.length === 1 ? '' : 's'}` : '', got.maps?.length ? `+${got.maps.length} map${got.maps.length === 1 ? '' : 's'}` : ''].filter(Boolean).join('  ·  ') || 'Bought';
-    if (got.trucks.length === 1 && playable.has(got.trucks[0])) { const c = playable.get(got.trucks[0]); choose(c); browse = c; cls = c.class; }
-    renderTop(); if (garageEl.dataset.sheet === 'shop') renderShop(); renderPlay();
-  }
-  function openShop(tab) { go('vehicle'); if (tab) shopTab = tab; $('shopNote').textContent = 'Bundles, coins and ranks'; renderShop(); sheet('shop'); }
-  $('gMenuShop').addEventListener('click', () => { if (garageEl.dataset.sheet === 'shop') { sheet(null); render(); } else openShop(); });
-  $('gCoinsBox').addEventListener('click', () => openShop('coins'));
-  $('shopDone').addEventListener('click', () => { sheet(null); render(); });
 
   // ---------- PLAY, and the player's rank and coins ----------
   function renderTop() {
@@ -670,7 +317,7 @@ export function createGarage({ content, progress, missions, onSelect, onStart, o
     select(carId) { const c = playable.get(carId); if (c) { car = c; browse = c; cls = c.class; onSelect(car); } render(); return { car: tunedOf(car) }; },
     tune(carId, knob, k) { tuneOf(carId)[knob] = clampLevel(k); saveTuning(tuning); render(); },
     get selection() { return { car: tunedOf(car) }; },
-    openShop, shop,
+    openShop: shopPage.open, shop: shopPage.shop,
     // a class's trucks in the order the Trucks page shows them
     trucksOf: c => classCars(c).map(x => x.id),
     get seasonId() { return seasonId; },

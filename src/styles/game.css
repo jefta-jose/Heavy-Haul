@@ -4443,6 +4443,13 @@ dl.spec dd {
 
 /* the notification question (main.js askToNotify) */
 #notifyOv { z-index: 40; }
+/* a runtime error's reload toast (main.js): small, dismissible, and never a silent black screen */
+#fatalBox {
+  position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 95;
+  max-width: min(420px, 90vw); padding: 10px 18px; border-radius: 9px; text-align: center; cursor: pointer;
+  background: rgba(28, 10, 10, .94); border: 1px solid #d0503f; color: #fff;
+  font: 600 14px/1.3 var(--display); letter-spacing: .02em; box-shadow: 0 10px 26px rgba(0, 0, 0, .6);
+}
 .notifycard { width: min(440px, 92vw); }
 .notifytext { margin: 6px 0 12px; font-size: 14px; line-height: 1.4; color: #c6cdd4; }
 .notifycard .btns { justify-content: flex-end; gap: 10px; }
@@ -4904,6 +4911,19 @@ body.timefrozen .hud .depot, body.timefrozen #missionChip { filter: drop-shadow(
   position: absolute; inset: 8% 8% calc(14% + 14px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 0;
 }
 .hc-frame.page .hc-sub { bottom: 6px; background: none; padding: 0 10px 6px; color: #c9d0d6; }
+/* a shop offer's name, price and what it gives sit in one footer inside the frame (user, 2026-12-10): every card shows
+   its price, and the row reads as one block instead of titles floating above shrunken side cards */
+.hc-card.pagecard.footed .hc-foot {
+  position: absolute; left: 0; right: 0; bottom: 6px; z-index: 2; display: grid;
+  grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 1px 8px;
+  padding: 24px 10px 8px; text-align: left; pointer-events: none;
+  background: linear-gradient(transparent, rgba(0, 0, 0, .86) 46%);
+}
+.hc-foot-title { grid-column: 1; font: 700 clamp(13px, 1.3vw, 18px)/1.05 var(--display); text-transform: uppercase; letter-spacing: .03em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hc-price { grid-column: 2; font: 800 clamp(13px, 1.3vw, 18px)/1 var(--display); color: var(--yellow, #f2c21a); white-space: nowrap; }
+.hc-foot-sub { grid-column: 1 / 3; font: 600 clamp(10px, 1vw, 14px)/1.15 var(--display); text-transform: uppercase; letter-spacing: .03em; color: #c9d0d6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hc-card.footed .hc-frame.pc-offer .pc-body { inset: 6% 6% 54px; }
+.hc-card.pagecard.footed .hc-label { display: none; }
 .hc-frame.page .tpic svg { width: clamp(44px, 7vw, 92px); height: clamp(44px, 7vw, 92px); color: var(--yellow, #f2c21a); filter: drop-shadow(0 0 10px rgba(242, 194, 26, .35)); }
 .hc-frame.page .tbar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: min(70%, 260px); }
 .hc-frame.page .tbar .pip { display: block; height: 9px; background: rgba(255, 255, 255, .12); border: 1px solid rgba(0, 0, 0, .5); }
@@ -4944,4 +4964,8 @@ body.timefrozen .hud .depot, body.timefrozen #missionChip { filter: drop-shadow(
   .hc-frame.pc-mission .pc-goal { font-size: 11.5px; }
   .hc-frame.pc-mission .pc-story { display: none; }
   .hc-frame.pc-mission .mstars { font-size: 12px; }
+  .hc-card.pagecard.footed .hc-foot { padding: 14px 6px 5px; }
+  .hc-card.footed .hc-frame.pc-offer .pc-body { inset: 4% 4% 42px; }
+  .hc-foot-title, .hc-price { font-size: 11px; }
+  .hc-foot-sub { font-size: 9px; }
 }

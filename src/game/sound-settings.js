@@ -2,9 +2,11 @@
 // switch (phone only), the privacy policy, and resetting the saved game. Reset sits behind a second, spelled-out confirmation
 // (user, 2026-11-24: two taps on a top-bar button were too easy to hit).
 import { PRIVACY_URL } from '../game-config.js';
+import { trapFocus } from './focus-trap.js';
 
 export function createSoundSettings({ audio, uiAudio, onClose, notify = null, onReset = null }) {
   const $ = id => document.getElementById(id), ov = $('soundOv'), list = $('volList'), mute = $('muteBtn');
+  let release = null;
   const rows = [['master', 'Master'], ['engine', 'Engine'], ['effects', 'Effects'], ['music', 'Music']];
   function render() {
     list.innerHTML = '';
@@ -23,7 +25,7 @@ export function createSoundSettings({ audio, uiAudio, onClose, notify = null, on
     mute.setAttribute('aria-pressed', String(audio.volumes.muted));
   }
   mute.addEventListener('click', () => { audio.setVolume('muted', !audio.volumes.muted); render(); });
-  $('soundDone').addEventListener('click', () => { ov.hidden = true; onClose?.(); });
+  $('soundDone').addEventListener('click', () => { ov.hidden = true; release?.(); release = null; onClose?.(); });
 
   // reminders: shown only where the phone can send them
   const remind = $('remindBtn');
@@ -43,7 +45,7 @@ export function createSoundSettings({ audio, uiAudio, onClose, notify = null, on
   $('resetCancel').addEventListener('click', () => { confirmBox.hidden = true; });
   $('resetYes').addEventListener('click', () => { confirmBox.hidden = true; onReset?.(); });
   return {
-    open() { audio.start(); render(); renderRemind(); confirmBox.hidden = true; ov.hidden = false; },
+    open() { audio.start(); render(); renderRemind(); confirmBox.hidden = true; ov.hidden = false; release?.(); release = trapFocus(ov); },
     get isOpen() { return !ov.hidden; },
   };
 }

@@ -1,3 +1,4 @@
+import './error-report.js';   // first, so it is listening before the rest of the game's modules run
 import * as planck from 'planck';
 import content from 'virtual:content';
 import { createSimulation } from './physics/simulation.js';

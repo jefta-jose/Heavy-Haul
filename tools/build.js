@@ -31,9 +31,11 @@ async function page(content) {
   });
   const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
   // the loading screens' art goes in the page's CSS, ahead of the content, so it paints first
-  const { loaders, fonts, ...rest } = content;
-  // the display font comes with the game, so it shows offline and on the first paint
-  const fontFaces = Object.entries(fonts).map(([key, uri]) => `@font-face { font-family: "Barlow Condensed"; font-weight: ${parseInt(key)}; font-style: ${key.endsWith('i') ? 'italic' : 'normal'}; font-display: block; src: url("${uri}") format("woff2"); }\n`).join('');
+  const { loaders, fonts, bodyFonts, ...rest } = content;
+  // both faces come with the game, so they show offline and on the first paint (no Google Fonts request)
+  const face = (family, key, uri) => `@font-face { font-family: "${family}"; font-weight: ${parseInt(key)}; font-style: ${key.endsWith('i') ? 'italic' : 'normal'}; font-display: block; src: url("${uri}") format("woff2"); }\n`;
+  const fontFaces = Object.entries(fonts).map(([key, uri]) => face('Barlow Condensed', key, uri)).join('')
+    + Object.entries(bodyFonts ?? {}).map(([key, uri]) => face('Barlow', key, uri)).join('');
   const loaderArt = `:root { ${Object.entries(loaders).map(([k, uri]) => `--loader-${k}: url("${uri}");`).join(' ')} }\n`;
   // JSON with every '<' escaped can sit safely inside a script element
   const data = JSON.stringify(rest).replace(/</g, '\\u003c');
@@ -44,7 +46,7 @@ async function page(content) {
     .replace(/<!--icons:([a-z-]+)-->/g, (_, prefix) => fs.readdirSync(path.join(ROOT, 'assets/hud/icons')).filter(f => f.startsWith(prefix) && f.endsWith('.svg'))
       .map(f => `<span data-icon="${f.slice(0, -4)}">${read(`assets/hud/icons/${f}`).trim()}</span>`).join(''))
     .replace('<script>/*JS*/</script>', () => `<script type="application/json" id="haul-content">${data}</script>\n<script>${js}</script>`);
-  return { html, doc: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>\n${html}\n</body></html>\n` };
+  return { html, doc: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Heavy Haul</title><meta name="claude:viewport-fit-sides" content="cover"></head><body>\n${html}\n</body></html>\n` };
 }
 
 export async function build() {

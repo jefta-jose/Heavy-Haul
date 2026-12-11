@@ -1,7 +1,3 @@
-<title>Heavy Haul</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap">
 <style>
 /*CSS*/
 </style>
@@ -109,7 +105,7 @@
       <button class="hc-btn" id="gMenuTune"><!--icon:garage-speed--><span>Upgrade</span></button>
       <button class="hc-btn go" id="startBtn"><span>Play</span></button>
     </nav>
-    <div class="overlay" id="tuneOv" hidden>
+    <div class="overlay" id="tuneOv" role="dialog" aria-modal="true" aria-label="Upgrade" hidden>
       <div class="card hc-tunecard">
         <div class="cbody">
           <div class="tunehead">
@@ -123,7 +119,7 @@
         </div>
       </div>
     </div>
-    <div class="overlay" id="missionsOv" hidden>
+    <div class="overlay" id="missionsOv" role="dialog" aria-modal="true" aria-label="Missions" hidden>
       <div class="card slim">
         <div class="cbody">
           <div class="tunehead"><div><div class="eyebrow">One at a time, for extra XP</div><h3>Missions</h3></div></div>
@@ -134,7 +130,7 @@
       </div>
     </div>
     <!-- the shop (shop.js, drawn by garage.js): tabs, then a grid of offers; BUY goes through store.js -->
-    <div class="overlay" id="shopOv" hidden>
+    <div class="overlay" id="shopOv" role="dialog" aria-modal="true" aria-label="Shop" hidden>
       <div class="card hc-shopcard">
         <div class="cbody">
           <div class="tunehead">
@@ -175,7 +171,7 @@
     </div>
   </div>
 
-  <div class="overlay" id="soundOv" hidden>
+  <div class="overlay" id="soundOv" role="dialog" aria-modal="true" aria-label="Settings" hidden>
     <div class="card slim">
       <div class="cbody">
         <div class="eyebrow">Heavy Haul</div>
